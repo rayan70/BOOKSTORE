@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Menu, Search, ShoppingCart, X } from "lucide-react";
+import { Menu, PackageSearch, Search, ShoppingCart, X } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
 import { useCart } from "@/lib/cart-store";
 
@@ -32,6 +32,19 @@ function SearchForm({ id, autoFocus = false }: { id: string; autoFocus?: boolean
         className="h-11 w-full rounded-full border border-line bg-white pl-10 pr-4 text-[15px] text-ink placeholder:text-ink-muted/80 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
       />
     </form>
+  );
+}
+
+function OrdersLink() {
+  return (
+    <Link
+      href="/mes-commandes"
+      className="grid size-11 shrink-0 place-items-center rounded-full text-ink transition-colors hover:bg-sand"
+      aria-label="Mes commandes"
+      title="Mes commandes"
+    >
+      <PackageSearch aria-hidden className="size-5" />
+    </Link>
   );
 }
 
@@ -120,6 +133,7 @@ export function Header() {
           >
             {searchOpen ? <X aria-hidden className="size-5" /> : <Search aria-hidden className="size-5" />}
           </button>
+          <OrdersLink />
           <CartLink />
           <button
             type="button"
@@ -175,6 +189,15 @@ export function Header() {
                     </Link>
                   </li>
                 ))}
+                <li>
+                  <Link
+                    href="/mes-commandes"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex min-h-12 items-center gap-2 rounded-xl px-4 text-base font-semibold text-ink hover:bg-sand"
+                  >
+                    <PackageSearch aria-hidden className="size-5 text-brand" /> Mes commandes
+                  </Link>
+                </li>
               </ul>
             </nav>
             <div className="border-t border-line p-4">

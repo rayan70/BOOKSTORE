@@ -51,6 +51,7 @@ export function Footer() {
               <li key={l.id}><Link className={linkCls} href={`/livres?niveau=${l.id}`}>{l.label}</Link></li>
             ))}
             <li><Link className={linkCls} href="/panier">Mon panier</Link></li>
+            <li><Link className={linkCls} href="/mes-commandes">Mes commandes</Link></li>
           </ul>
         </nav>
 

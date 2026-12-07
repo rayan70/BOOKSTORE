@@ -2,6 +2,7 @@ import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { createOrder, orderInputSchema, OrderError } from "@/lib/server/orders";
 import { BOOKS_TAG } from "@/lib/server/books";
+import { CUSTOMER_COOKIE, createCustomerToken, customerCookieOptions } from "@/lib/customer-token";
 
 /** POST /api/orders — called by the checkout page. */
 export async function POST(request: Request) {
@@ -24,7 +25,20 @@ export async function POST(request: Request) {
     const result = await createOrder(parsed.data);
     // Stock changed: refresh the public catalogue.
     revalidateTag(BOOKS_TAG, "max");
-    return NextResponse.json(result, { status: 201 });
+
+    const response = NextResponse.json(result, { status: 201 });
+    // Signs the phone number in, so "Mes commandes" already lists this order.
+    try {
+      response.cookies.set(
+        CUSTOMER_COOKIE,
+        await createCustomerToken(parsed.data.customer.phone),
+        customerCookieOptions,
+      );
+    } catch {
+      // SESSION_SECRET missing: the order is placed, the customer can still
+      // follow it with its reference.
+    }
+    return response;
   } catch (err) {
     if (err instanceof OrderError) return NextResponse.json({ error: err.message }, { status: err.status });
     console.error("Order creation failed", err);

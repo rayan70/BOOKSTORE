@@ -130,7 +130,13 @@ export function CheckoutForm() {
               {placed.count} livre{placed.count > 1 ? "s" : ""} · {formatPrice(placed.total)}
             </p>
           )}
-          <ButtonLink href="/" className="mt-6">Retour à l&apos;accueil</ButtonLink>
+          <div className="mt-6 flex flex-col items-stretch justify-center gap-2 sm:flex-row">
+            <ButtonLink href="/mes-commandes" size="lg">Voir mes commandes</ButtonLink>
+            <ButtonLink href="/" variant="secondary" size="lg">Retour à l&apos;accueil</ButtonLink>
+          </div>
+          <p className="mt-4 text-sm text-ink-muted">
+            Votre historique et le suivi restent accessibles à tout moment depuis « Mes commandes ».
+          </p>
         </div>
       </div>
       </>
@@ -166,6 +172,13 @@ export function CheckoutForm() {
       lines: items.map(({ bookId, quantity }) => ({ bookId, quantity })),
     });
     if (res.ok) {
+      const phone = normalizePhone(fields.phone);
+      // Keeps the reference on the device: /mes-commandes can prefill it.
+      try {
+        window.localStorage.setItem("arij:lastOrder", JSON.stringify({ reference: res.reference, phone }));
+      } catch {
+        // Storage disabled (private mode): the confirmation screen still shows the reference.
+      }
       setPlaced({ books: items.map((i) => i.book), count, total: res.total });
       cart.clear();
       setReference(res.reference);

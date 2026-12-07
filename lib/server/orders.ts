@@ -1,7 +1,15 @@
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { books, orderItems, orders, ORDER_STATUSES, type OrderStatus } from "@/db/schema";
+import {
+  books,
+  orderItems,
+  orders,
+  ORDER_STATUSES,
+  type OrderItemRow,
+  type OrderRow,
+  type OrderStatus,
+} from "@/db/schema";
 import { DELIVERY_METHODS, GOVERNORATES, PAYMENT_METHODS, deliveryFee } from "@/lib/store-config";
 
 /* ---------------- Validation of what the checkout sends ---------------- */
@@ -62,6 +70,12 @@ function newReference() {
   const time = Date.now().toString(36).toUpperCase().slice(-5);
   const rand = Math.random().toString(36).toUpperCase().slice(2, 4);
   return `ARJ-${time}${rand}`;
+}
+
+/** Customers retype their reference in any case, with or without the dash. */
+export function normalizeReference(value: string) {
+  const cleaned = value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return cleaned.startsWith("ARJ") ? `ARJ-${cleaned.slice(3)}` : cleaned;
 }
 
 /**
@@ -135,6 +149,79 @@ export async function createOrder(input: OrderInput) {
 
     return { reference, totalMillimes: subtotal + fee };
   });
+}
+
+/* ---------------- Customer order history ----------------
+   There are no accounts in the shop: the normalised phone number is what ties
+   a customer to their orders, so every query below is filtered by it. */
+
+export type OrderWithItems = OrderRow & { items: OrderItemRow[] };
+
+async function attachItems(rows: OrderRow[]): Promise<OrderWithItems[]> {
+  if (rows.length === 0) return [];
+  const db = await getDb();
+  const items = await db
+    .select()
+    .from(orderItems)
+    .where(inArray(orderItems.orderId, rows.map((r) => r.id)))
+    .orderBy(orderItems.id);
+  const byOrder = new Map<number, OrderItemRow[]>();
+  for (const item of items) {
+    const list = byOrder.get(item.orderId);
+    if (list) list.push(item);
+    else byOrder.set(item.orderId, [item]);
+  }
+  return rows.map((row) => ({ ...row, items: byOrder.get(row.id) ?? [] }));
+}
+
+/** Every order placed with this phone number, newest first. */
+export async function customerListOrders(phone: string, limit = 60): Promise<OrderWithItems[]> {
+  const db = await getDb();
+  const rows = await db.select().from(orders).where(eq(orders.phone, phone)).orderBy(desc(orders.createdAt)).limit(limit);
+  return attachItems(rows);
+}
+
+/** One order — only when it belongs to this phone number. */
+export async function customerGetOrder(phone: string, reference: string): Promise<OrderWithItems | undefined> {
+  const db = await getDb();
+  const [row] = await db
+    .select()
+    .from(orders)
+    .where(and(eq(orders.phone, phone), eq(orders.reference, normalizeReference(reference))))
+    .limit(1);
+  if (!row) return undefined;
+  const [order] = await attachItems([row]);
+  return order;
+}
+
+/** Does this phone own an order with this reference? Used to open a session. */
+export async function customerOwnsReference(phone: string, reference: string) {
+  const db = await getDb();
+  const [row] = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(and(eq(orders.phone, phone), eq(orders.reference, normalizeReference(reference))))
+    .limit(1);
+  return Boolean(row);
+}
+
+/** CRM view: the other orders placed by the same customer. */
+export async function adminCustomerOrders(phone: string, limit = 50) {
+  const db = await getDb();
+  return db
+    .select({
+      id: orders.id,
+      reference: orders.reference,
+      status: orders.status,
+      deliveryMethod: orders.deliveryMethod,
+      totalMillimes: orders.totalMillimes,
+      createdAt: orders.createdAt,
+      itemCount: sql<number>`(select coalesce(sum(oi.quantity), 0)::int from order_items oi where oi.order_id = "orders"."id")`,
+    })
+    .from(orders)
+    .where(eq(orders.phone, phone))
+    .orderBy(desc(orders.createdAt))
+    .limit(limit);
 }
 
 /* ---------------- Admin ---------------- */
